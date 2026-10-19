@@ -43,6 +43,7 @@ import shlex
 import sys
 import threading
 import time
+from typing import Literal
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -171,7 +172,7 @@ class FarmBot:
 
     def connect(self) -> None:
         """Try MQTT over TCP (8883) first, then WebSockets over 443 (proxy/firewall friendly)."""
-        attempts = [("tcp", self.mqtt_host, 8883, None)]
+        attempts: list[tuple[Literal["tcp", "websockets", "unix"], str | None, int, str | None]] = [("tcp", self.mqtt_host, 8883, None)]
         if self.mqtt_ws:
             url = urlparse(self.mqtt_ws)
             attempts.append(("websockets", url.hostname, url.port or 443, url.path or "/ws/mqtt"))
@@ -185,14 +186,16 @@ class FarmBot:
         for transport, host, port, path in attempts:
             label = f"{transport}://{host}:{port}" + (" via proxy" if proxy else "")
             client = mqtt.Client(
-                mqtt.CallbackAPIVersion.VERSION2,
+                mqtt.CallbackAPIVersion.VERSION2, # pyright: ignore[reportPrivateImportUsage]
                 client_id=f"farmbot_cli_{uuid.uuid4().hex[:8]}",
                 transport=transport,
             )
             client.username_pw_set(self.device, self.token)
             client.tls_set()
+            # if path is None:
+            #     raise ValueError("'path' is set to None, which should not be!")
             if transport == "websockets":
-                client.ws_set_options(path=path)
+                client.ws_set_options(path=path) # type: ignore
             if proxy:
                 import socks  # provided by the "pysocks" package
                 p = urlparse(proxy)
@@ -209,6 +212,10 @@ class FarmBot:
 
             self._connected.clear()
             self._connect_error = None
+
+            if host is None:
+                raise ValueError("'host' is set to None, which should not be!")
+
             try:
                 client.connect(host, port, keepalive=30)
             except Exception as exc:  # OSError, socks errors, ...
@@ -269,7 +276,7 @@ class FarmBot:
                 text = escape(str(data.get("message", "")))
                 # console.print always ends with a newline. While the prompt is
                 # active, patch_stdout puts this line above the input field.
-                console.print(f"[dim]bot ›[/dim] [{style}]{text}[/{style}]", highlight=False)
+                console.print(f"[dim]bot ->[/dim] [{style}]{text}[/{style}]", highlight=False)
         elif channel == "from_device":
             if data.get("kind") in ("rpc_ok", "rpc_error"):
                 label = data.get("args", {}).get("label")
@@ -290,14 +297,27 @@ class FarmBot:
             "args": {"label": label, "priority": RPC_PRIORITY},
             "body": body,
         }
+
+        if self._client is None:
+            raise FarmBotError("Somehow '_client' does not have a value, which should not be")
+
         self._client.publish(self._topic("from_clients"), json.dumps(payload))
+
         try:
-            if not waiter["event"].wait(timeout):
+            if not waiter["event"].wait(timeout): # pyright: ignore[reportOptionalMemberAccess]
                 raise FarmBotError("Timed out waiting for the bot to answer.")
         finally:
             self._waiters.pop(label, None)
 
         result = waiter["result"]
+
+        if result is None:
+            return {}
+
+        # This is just for the Language Server, so it does not complain, result can never be an Event
+        if isinstance(result, threading.Event):
+            return {}
+
         if result["kind"] == "rpc_error":
             details = result.get("body") or [{}]
             message = details[0].get("args", {}).get("message", "unknown error")
@@ -406,7 +426,7 @@ def move_to(bot: FarmBot, x: float, y: float, z: float, speed: float) -> None:
         return
     run_rpc(bot, move_body(x, y, z, speed), f"Moving to X {x:g}  Y {y:g}  Z {z:g} ...")
     time.sleep(0.3)  # give the status message a moment to update
-    console.print(f"[green]✔ Arrived:[/green] {fmt_position(bot.position)}")
+    console.print(f"[green]Arrived:[/green] {fmt_position(bot.position)}")
 
 
 def travel_to(bot: FarmBot, x: float, y: float, z: float, speed: float = DEFAULT_SPEED) -> None:
@@ -426,7 +446,7 @@ def travel_to(bot: FarmBot, x: float, y: float, z: float, speed: float = DEFAULT
         if z != travel_z:                                   # 3) lower down
             bot.rpc(move_body(x, y, z, speed))
     time.sleep(0.3)
-    console.print(f"[green]✔ Arrived:[/green] {fmt_position(bot.position)}")
+    console.print(f"[green]Arrived:[/green] {fmt_position(bot.position)}")
 
 
 # ---- Pin / peripheral / sensor lookup -------------------------------------
@@ -575,6 +595,18 @@ def cmd_logs(bot: FarmBot, args: list[str]) -> None:
     else:
         raise FarmBotError(f"Usage: {usage}")
 
+def cmd_logsdump(bot: FarmBot, args: list[str]) -> None:
+    usage = "logsdump"
+    logs = sorted(bot.api_get("logs"), key=lambda l: l.get("created_at") or 0, reverse=True)
+    table = Table(title=f"All {len(logs)} logs", border_style="green")
+    for col in ("Time", "Type", "Message"):
+        table.add_column(col)
+    for log in reversed(logs):  # oldest first, newest at the bottom
+        table.add_row(fmt_time(log.get("created_at")), escape(str(log.get("type", ""))),
+                      escape(str(log.get("message", ""))))
+    console.print(table)
+
+
 
 def cmd_photos(bot: FarmBot, args: list[str]) -> None:
     count = int(args[0]) if args and args[0].isdigit() else 5
@@ -608,7 +640,7 @@ def cmd_rel(bot: FarmBot, args: list[str]) -> None:
             return
     run_rpc(bot, [node("move_relative", x=dx, y=dy, z=dz, speed=clamp_speed(speed))], "Moving relative ...")
     time.sleep(0.3)
-    console.print(f"[green]✔ Now at:[/green] {fmt_position(bot.position)}")
+    console.print(f"[green]Now at:[/green] {fmt_position(bot.position)}")
 
 
 def cmd_jog(bot: FarmBot, args: list[str]) -> None:
@@ -634,7 +666,7 @@ def cmd_home(bot: FarmBot, args: list[str]) -> None:
     if axis not in ("x", "y", "z", "all"):
         raise FarmBotError("Usage: home [x|y|z|all]")
     run_rpc(bot, [node("home", axis=axis, speed=DEFAULT_SPEED)], f"Homing {axis} ...")
-    console.print(f"[green]✔ Home done:[/green] {fmt_position(bot.position)}")
+    console.print(f"[green]Home done:[/green] {fmt_position(bot.position)}")
 
 
 def cmd_findhome(bot: FarmBot, args: list[str]) -> None:
@@ -642,7 +674,7 @@ def cmd_findhome(bot: FarmBot, args: list[str]) -> None:
     if axis not in ("x", "y", "z", "all"):
         raise FarmBotError("Usage: findhome [x|y|z|all]")
     run_rpc(bot, [node("find_home", axis=axis, speed=DEFAULT_SPEED)], f"Finding home ({axis}) ...", 300)
-    console.print(f"[green]✔ Home found:[/green] {fmt_position(bot.position)}")
+    console.print(f"[green]Home found:[/green] {fmt_position(bot.position)}")
 
 
 def cmd_goto(bot: FarmBot, args: list[str]) -> None:
@@ -650,6 +682,8 @@ def cmd_goto(bot: FarmBot, args: list[str]) -> None:
         raise FarmBotError("Usage: goto <point id>   (IDs from the 'points' command)")
     point = next((p for p in bot.api_get("points") if str(p["id"]) == args[0]), None)
     if not point:
+        if args[0] in load_places():
+            raise FarmBotError(f"Point {args[0]} not found, but there exists a place, called '{args[0]}'. Use the go <name> [direct] command to travel to that place.")
         raise FarmBotError(f"Point {args[0]} not found.")
     console.print(f"Going to [bold]{escape(str(point.get('name', point['id'])))}[/bold] at safe Z {SAFE_Z:g}")
     travel_to(bot, point["x"], point["y"], SAFE_Z)
@@ -690,7 +724,7 @@ def cmd_grid(bot: FarmBot, args: list[str]) -> None:
             if photo:
                 bot.rpc([node("take_photo")], timeout=120)
             progress.advance(task)
-    console.print("[green]✔ Grid finished.[/green]")
+    console.print("[green]Grid finished.[/green]")
 
 
 # ---- Saved places --------------------------------------------------------------
@@ -702,7 +736,7 @@ def cmd_save(bot: FarmBot, args: list[str]) -> None:
     places = load_places()
     places[" ".join(args)] = {"x": x, "y": y, "z": z}
     save_places(places)
-    console.print(f"[green]✔ Saved '{escape(' '.join(args))}':[/green] X {x:.1f} Y {y:.1f} Z {z:.1f}")
+    console.print(f"[green]Saved '{escape(' '.join(args))}':[/green] X {x:.1f} Y {y:.1f} Z {z:.1f}")
 
 
 def cmd_go(bot: FarmBot, args: list[str]) -> None:
@@ -740,14 +774,14 @@ def cmd_forget(bot: FarmBot, args: list[str]) -> None:
         raise FarmBotError(f"No saved place '{name}'.")
     del places[name]
     save_places(places)
-    console.print(f"[green]✔ Forgot '{escape(name)}'.[/green]")
+    console.print(f"[green]Forgot '{escape(name)}'.[/green]")
 
 
 # ---- Camera --------------------------------------------------------------------
 
 def cmd_photo(bot: FarmBot, args: list[str]) -> None:
     run_rpc(bot, [node("take_photo")], "Taking photo ...", 120)
-    console.print("[green]✔ Photo taken (check the Photos panel in the web app).[/green]")
+    console.print("[green]Photo taken (check the Photos panel in the web app).[/green]")
 
 
 # ---- Pins, peripherals, sensors ----------------------------------------------------
@@ -827,14 +861,14 @@ def cmd_pin(bot: FarmBot, args: list[str]) -> None:
         mode = 1 if len(args) > 3 and args[3].lower().startswith("a") else 0
         run_rpc(bot, [node("write_pin", pin_number=pin, pin_value=value, pin_mode=mode)],
                 f"Writing pin {pin} = {value} ...", 30)
-        console.print(f"[green]✔ Pin {pin} set to {value}[/green]")
+        console.print(f"[green]Pin {pin} set to {value}[/green]")
     elif action == "read":
         with console.status(f"[bold green]Reading pin {pin} ...[/bold green]"):
             value = read_pin_value(bot, pin)
         console.print(f"Pin {pin} ({escape(pin_label(bot, pin))}) = [bold]{value if value is not None else '?'}[/bold]")
     elif action == "toggle":
         run_rpc(bot, [node("toggle_pin", pin_number=pin)], f"Toggling pin {pin} ...", 30)
-        console.print(f"[green]✔ Pin {pin} toggled[/green]")
+        console.print(f"[green]Pin {pin} toggled[/green]")
     else:
         raise FarmBotError(f"Usage: {usage}")
 
@@ -847,7 +881,7 @@ def _switch(bot: FarmBot, args: list[str], value: int) -> None:
     run_rpc(bot, [node("write_pin", pin_number=pin, pin_value=value, pin_mode=0)],
             f"Switching {pin_label(bot, pin)} {'on' if value else 'off'} ...", 30)
     state = "[green]ON[/green]" if value else "off"
-    console.print(f"✔ {escape(pin_label(bot, pin))} (pin {pin}) is now {state}")
+    console.print(f"{escape(pin_label(bot, pin))} (pin {pin}) is now {state}")
 
 
 def cmd_on(bot: FarmBot, args: list[str]) -> None:
@@ -861,9 +895,9 @@ def cmd_off(bot: FarmBot, args: list[str]) -> None:
 def cmd_toggle(bot: FarmBot, args: list[str]) -> None:
     if not args:
         raise FarmBotError("Usage: toggle <peripheral name | pin>")
-    pin = resolve_pin(bot, " ".join(args))
+    pin = resolve_pin(bot, " ".join(args))a
     run_rpc(bot, [node("toggle_pin", pin_number=pin)], f"Toggling {pin_label(bot, pin)} ...", 30)
-    console.print(f"[green]✔ {escape(pin_label(bot, pin))} (pin {pin}) toggled[/green]")
+    console.print(f"[green]{escape(pin_label(bot, pin))} (pin {pin}) toggled[/green]")
 
 
 def cmd_water(bot: FarmBot, args: list[str]) -> None:
@@ -892,7 +926,7 @@ def cmd_water(bot: FarmBot, args: list[str]) -> None:
                 time.sleep(seconds)
         finally:
             valve(0)  # always close the valve, even on Ctrl+C
-        console.print("[green]✔ Watering finished, valve closed.[/green]")
+        console.print("[green]Watering finished, valve closed.[/green]")
 
 
 # ---- Sequences, points, tools -------------------------------------------------------
@@ -916,7 +950,7 @@ def cmd_run(bot: FarmBot, args: list[str]) -> None:
     if not match:
         raise FarmBotError(f"No sequence matches '{query}'. Use 'sequences' to list them.")
     run_rpc(bot, [node("execute", sequence_id=match["id"])], f"Running '{match['name']}' ...", 1800)
-    console.print(f"[green]✔ Sequence '{escape(match['name'])}' finished.[/green]")
+    console.print(f"[green]Sequence '{escape(match['name'])}' finished.[/green]")
 
 
 def cmd_points(bot: FarmBot, args: list[str]) -> None:
@@ -945,7 +979,7 @@ def cmd_tools(bot: FarmBot, args: list[str]) -> None:
 
 def cmd_reload(bot: FarmBot, args: list[str]) -> None:
     bot.cache.clear()
-    console.print("[green]✔ Cached peripherals/sensors cleared; they will be reloaded on next use.[/green]")
+    console.print("[green]Cached peripherals/sensors cleared; they will be reloaded on next use.[/green]")
 
 
 # ---- Safety & system -----------------------------------------------------------------
@@ -961,17 +995,17 @@ def cmd_lock(bot: FarmBot, args: list[str]) -> None:
 
 def cmd_unlock(bot: FarmBot, args: list[str]) -> None:
     run_rpc(bot, [node("emergency_unlock")], "Unlocking ...", 15)
-    console.print("[green]✔ Bot unlocked.[/green]")
+    console.print("[green]Bot unlocked.[/green]")
 
 
 def cmd_sync(bot: FarmBot, args: list[str]) -> None:
     run_rpc(bot, [node("sync")], "Syncing ...", 60)
-    console.print("[green]✔ Sync requested.[/green]")
+    console.print("[green]Sync requested.[/green]")
 
 
 def cmd_update(bot: FarmBot, args: list[str]) -> None:
     run_rpc(bot, [node("check_updates", package="farmbot_os")], "Checking for FarmBot OS updates ...", 30)
-    console.print("[green]✔ Update check requested (the bot logs the result).[/green]")
+    console.print("[green]Update check requested (the bot logs the result).[/green]")
 
 
 def cmd_reboot(bot: FarmBot, args: list[str]) -> None:
@@ -1019,7 +1053,7 @@ def cmd_batch(bot: FarmBot, args: list[str]) -> None:
             execute(bot, line)
         except FarmBotError as exc:
             raise FarmBotError(f"Batch stopped at line {number}: {exc}") from exc
-    console.print("[green]✔ Batch finished.[/green]")
+    console.print("[green]Batch finished.[/green]")
 
 def cmd_clear(bot: FarmBot, args: list[str]) -> None:
     """Clear the terminal screen (the connection and all state stay untouched)."""
@@ -1055,6 +1089,7 @@ COMMANDS: dict = {
     "device":      (cmd_device,      "", "Device info from the web app", "info"),
     "limits":      (cmd_limits,      "", "Show configured soft limits", "info"),
     "logs":        (cmd_logs,        "on|off|<count>", "Live logs on/off, or show the last <count> logs", "info"),
+    "logsdump":    (cmd_logsdump,    "", "Dumps every exsisting Log", "info"),
     "photos":      (cmd_photos,      "[count]", "List the latest photos with position and URL", "info"),
     # --- Movement
     "move":        (cmd_move,        "<x> <y> <z> [speed%]", "Move to absolute coordinates", "move"),
@@ -1133,7 +1168,7 @@ def run_command(bot: FarmBot, line: str) -> bool:
         return execute(bot, line)
     except FarmBotError as exc:
         # escape(): usage texts contain brackets like [speed%] which Rich would treat as markup
-        console.print(f"[red]✘ {escape(str(exc))}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
     except KeyboardInterrupt:
         console.print("[yellow]Interrupted. The bot may still be moving - use 'lock' to stop it.[/yellow]")
     return True
@@ -1187,13 +1222,13 @@ def main() -> int:
             bot.login(email, password)
             bot.connect()
     except FarmBotError as exc:
-        console.print(f"[red]✘ {escape(str(exc))}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         return 1
 
     console.print(Panel.fit(
         f"Connected to [bold]{escape(str(bot.device))}[/bold]\n"
         f"Position: {fmt_position(bot.position)}\nType [bold]help[/bold] for commands, Tab completes.",
-        title="🌱 FarmBot CLI", border_style="green"))
+        title="FarmBot CLI", border_style="green"))
 
     try:
         if len(sys.argv) > 1:
