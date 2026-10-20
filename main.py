@@ -55,6 +55,7 @@ from prompt_toolkit import HTML, PromptSession
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.patch_stdout import patch_stdout
+from prompt_toolkit.formatted_text import FormattedText
 from rich.console import Console
 from rich.live import Live
 from rich.markup import escape
@@ -86,6 +87,13 @@ MAX_GRID_POINTS = 500    # safety cap for the 'grid' command
 # Local files (saved places and command history)
 PLACES_FILE = Path.home() / ".farmbot_cli_places.json"
 HISTORY_FILE = Path.home() / ".farmbot_cli_history"
+
+
+_MQTT_CONN = True
+_DOTS_STATE = "."
+_CACHE_INITIALIZED = False
+_LOCK = threading.Lock()
+MQTTCONNERRDOTS = "."
 
 console = Console()
 
@@ -598,13 +606,7 @@ def cmd_logs(bot: FarmBot, args: list[str]) -> None:
 def cmd_logsdump(bot: FarmBot, args: list[str]) -> None:
     usage = "logsdump"
     logs = sorted(bot.api_get("logs"), key=lambda l: l.get("created_at") or 0, reverse=True)
-    table = Table(title=f"All {len(logs)} logs", border_style="green")
-    for col in ("Time", "Type", "Message"):
-        table.add_column(col)
-    for log in reversed(logs):  # oldest first, newest at the bottom
-        table.add_row(fmt_time(log.get("created_at")), escape(str(log.get("type", ""))),
-                      escape(str(log.get("message", ""))))
-    console.print(table)
+    console.print(logs)
 
 
 
@@ -895,7 +897,7 @@ def cmd_off(bot: FarmBot, args: list[str]) -> None:
 def cmd_toggle(bot: FarmBot, args: list[str]) -> None:
     if not args:
         raise FarmBotError("Usage: toggle <peripheral name | pin>")
-    pin = resolve_pin(bot, " ".join(args))a
+    pin = resolve_pin(bot, " ".join(args))
     run_rpc(bot, [node("toggle_pin", pin_number=pin)], f"Toggling {pin_label(bot, pin)} ...", 30)
     console.print(f"[green]{escape(pin_label(bot, pin))} (pin {pin}) toggled[/green]")
 
@@ -1079,11 +1081,163 @@ def cmd_help(bot: FarmBot, args: list[str]) -> None:
     table.add_row("exit", "Leave the shell")
     console.print(table)
 
+def bot_ping(bot: FarmBot, timeout: float = 5.5) -> float | None:
+    """MQTT ping/pong round trip in ms (None = no answer), like the web app."""
+    client = bot._client
+    if client is None:
+        return None
+    stamp = int(time.time() * 1000)
+    want = f"{bot._topic('pong')}/{stamp}"
+    done = threading.Event()
 
+    def on_pong(client, userdata, msg):
+        if msg.topic == want:
+            done.set()
+    filt = f"{bot._topic('pong')}/#"
+    client.message_callback_add(filt, on_pong)
+    client.subscribe(filt)
+    t0 = time.perf_counter()
+    client.publish(f"{bot._topic('ping')}/{stamp}", json.dumps(stamp))
+    ok = done.wait(timeout)
+
+    try:
+        client.message_callback_remove(filt)
+        client.unsubscribe(filt)
+    except Exception:
+        pass
+    return (time.perf_counter() - t0) * 1000 if ok else None
+
+def cmd_connstatus(bot: FarmBot, args: list[str]) -> None:
+    """Connectivity overview, replicating the web app's 'Connectivity' panel.
+
+    Mirrors Farmbot-Web-App frontend/devices/connectivity/:
+      user api  : this REST call just succeeded
+      user mqtt : this CLI's MQTT session state
+      bot mqtt  : ping/pong probe on bot/<device>/ping/<ts> -> pong/<ts>
+                  (the web app does the same every 2s, 5.5s timeout)
+      bot api   : 'last_saw_api' from /api/device, up if < 6 hours ago
+      bot fw    : board letter in firmware_version, e.g. "6.6.26.I" -> "I"
+    """
+    from datetime import datetime, timezone
+    from rich.text import Text
+
+    # ---- helpers ----------------------------------------------------------
+
+    def age_seconds(value) -> float | None:
+        """Seconds since an API timestamp (epoch number or ISO string)."""
+        if value in (None, "", 0):
+            return None
+        if isinstance(value, (int, float)):
+            dt = datetime.fromtimestamp(value, tz=timezone.utc)
+        else:
+            try:
+                dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - dt).total_seconds()
+
+    def ago(seconds: float | None) -> str:
+        """moment().fromNow() style, as used by the web app."""
+        if seconds is None:
+            return "No messages seen yet."
+        s = max(0.0, seconds)
+        if s < 45:      return "a few seconds ago"
+        if s < 90:      return "a minute ago"
+        if s < 2700:    return f"{s / 60:.0f} minutes ago"
+        if s < 5400:    return "an hour ago"
+        if s < 79200:   return f"{s / 3600:.0f} hours ago"
+        if s < 129600:  return "a day ago"
+        if s < 2160000: return f"{s / 86400:.0f} days ago"
+        return "a month ago"
+
+    # ---- pull the data ------------------------------------------------------
+
+    with console.status("[bold green]Probing connections ...[/bold green]"):
+        t0 = time.perf_counter()
+        device = bot.api_get("device")              # proves computer -> internet
+        rest_ms = (time.perf_counter() - t0) * 1000
+        user_mqtt = bot._client is not None and bot._client.is_connected()
+        age_api = age_seconds(device.get("last_saw_api"))
+        fw_version = bot.info.get("firmware_version")
+        rtt = bot_ping(bot) if user_mqtt else None     # needs our own broker session
+
+    # ---- statuses: True = up, False = down, None = unknown (like the web app)
+
+    user_api = True                                    # the REST call just worked
+    bot_mqtt = None if not user_mqtt else (rtt is not None)
+    bot_api = None if not user_api else (age_api is not None and age_api < 6 * 3600)
+    letters = {"R", "F", "G", "H", "I", "J", "K", "L", "E", "D", "C"}  # FIRMWARE_LOOKUP
+    if not bot_mqtt or fw_version is None:
+        bot_fw = None                                 # cascades to "Unknown."
+    else:
+        parts = str(fw_version).split(".")
+        bot_fw = len(parts) > 3 and parts[3] in letters
+
+    # key -> (status, last message seen, note)
+    conn = {
+        "user_api":  (user_api, "just now", f"REST {rest_ms:.0f} ms"),
+        "user_mqtt": (user_mqtt, "just now" if user_mqtt else "No recent messages.", "MQTT session"),
+        "bot_mqtt":  (bot_mqtt, "just now" if bot_mqtt else "No recent messages.",
+                      f"ping/pong {rtt:.0f} ms" if rtt is not None else ""),
+        "bot_api":   (bot_api, ago(age_api), f"last_saw_api: {device.get('last_saw_api') or 'null'}"),
+        "bot_fw":    (bot_fw, "Unknown." if bot_fw is None else ("Connected." if bot_fw else "Disconnected."),
+                      f"fw {fw_version or '?'}"),
+    }
+    # Connectivity code like the web app: userAPI=1 userMQTT=2 botMQTT=4 botAPI=8 botFW=16
+    code = sum((1 << i) for i, k in enumerate(("user_api", "user_mqtt", "bot_mqtt", "bot_api", "bot_fw"))
+               if conn[k][0] is True)
+
+    # ---- ASCII diagram -------------------------------------------------------
+
+    style = {True: "green", False: "red", None: "bright_black"}
+    icon = {True: "✔", False: "✘", None: "?"}
+
+    def seg(key: str, char: str) -> tuple[str, str]:
+        return (char, style[conn[key][0]])
+
+    diagram = Text.assemble(
+        " " * 19 + "This Computer\n",
+        " " * 18, seg("user_api", "/"), " " * 13, seg("user_mqtt", "\\"), "\n",
+        " " * 17, seg("user_api", "/"), " " * 15, seg("user_mqtt", "\\"), "\n",
+        " " * 12 + "WebApp" + " " * 12 + "MessageBroker\n",
+        " " * 17, seg("bot_api", "\\"), " " * 15, seg("bot_mqtt", "/"), "\n",
+        " " * 18, seg("bot_api", "\\"), " " * 13, seg("bot_mqtt", "/"), "\n",
+        " " * 22 + "FarmBot\n",
+        "\n",
+        " " * 6 + "RaspberryPi ", seg("bot_fw", "-" * 8), " Farmduino",
+    )
+    console.print(diagram, highlight=False)
+
+    # ---- connection list (same row order as the web app) ----------------------
+
+    border = "red" if any(conn[k][0] is False for k in conn) else "green"
+    table = Table(title="Connections", border_style=border)
+    table.add_column("", justify="center")
+    table.add_column("From")
+    table.add_column("To")
+    table.add_column("Last message seen")
+    table.add_column("Note", justify="right")
+    for key, src, dst in [
+        ("user_api", "This computer", "Internet"),
+        ("user_mqtt", "This computer", "Message Broker"),
+        ("bot_mqtt", "FarmBot", "Message Broker"),
+        ("bot_api", "FarmBot", "Web App"),
+        ("bot_fw", "Raspberry Pi", "Farmduino"),
+    ]:
+        st, last, note = conn[key]
+        s = style[st]
+        table.add_row(f"[{s}]{icon[st]}[/{s}]", src, dst, last, escape(note))
+    console.print(table)
+    console.print(f"[dim]Connectivity code: {code}. "
+                  "Always upgrade FarmBot OS before troubleshooting.[/dim]")
+    
 # name -> (function, usage, description, group)
 COMMANDS: dict = {
     # --- Info
     "status":      (cmd_status,      "", "Device status (position, busy, versions, resources)", "info"),
+    "connstatus":  (cmd_connstatus,  "", "Connection Status to the various Endpoints", "info"),
     "pos":         (cmd_pos,         "", "Print the current position once", "info"),
     "watch":       (cmd_watch,       "", "Live position display", "info"),
     "device":      (cmd_device,      "", "Device info from the web app", "info"),
@@ -1178,12 +1332,69 @@ def run_command(bot: FarmBot, line: str) -> bool:
 # Interactive shell
 # --------------------------------------------------------------------------- #
 
-def toolbar_text(bot: FarmBot) -> str:
-    """Status line below the prompt, refreshed twice a second."""
-    parts = [fmt_position(bot.position), "BUSY" if bot.info.get("busy") else "idle"]
+def _background_ping_worker(bot):
+    """Continuously checks bot connectivity in the background without blocking the UI."""
+    global _MQTT_CONN
+    while True:
+        try:
+            result = bot_ping(bot)
+            with _LOCK:
+                _MQTT_CONN = result is not None
+        except Exception:
+            with _LOCK:
+                _MQTT_CONN = False
+        time.sleep(1.0)
+
+def toolbar_text(bot: FarmBot) -> FormattedText:
+    """Status line below the prompt, refreshed twice a second (non-blocking)."""
+    global _CACHE_INITIALIZED, _DOTS_STATE
+
+    # Lazily start the background worker on first render
+    if not _CACHE_INITIALIZED:
+        with _LOCK:
+            if not _CACHE_INITIALIZED:
+                _CACHE_INITIALIZED = True
+                threading.Thread(target=_background_ping_worker, args=(bot,), daemon=True).start()
+
+    interval = 0.5
+    
+    with _LOCK:
+        mqttconn = _MQTT_CONN
+
+    if not mqttconn:
+        if int(time.time() / (interval / 4)) % 3 == 0:
+            match _DOTS_STATE:
+                case ".":
+                    _DOTS_STATE = ".."
+                case "..":
+                    _DOTS_STATE = "..."
+                case _:
+                    _DOTS_STATE = "."
+
+        return FormattedText([
+            ("fg:ansired bg:white bold", f" OFFLINE / DISCONNECTED | The MQTT Server is not available right now. Please wait{_DOTS_STATE} " + " " * 1000)
+        ])
+
+    parts = [
+        ("", " "),
+        ("", fmt_position(bot.position)),
+        ("", "   |   "),
+    ]
+
+    if bot.info.get("busy"):
+        parts.append(("bg:#ff8800 bold", "BUSY"))
+    else:
+        parts.append(("", "idle"))
+
     if bot.info.get("locked"):
-        parts.append("LOCKED (E-STOP)")
-    return " " + "   |   ".join(parts) + " "
+        parts.append(("", "   |   "))
+        if int(time.time() / interval) % 2 == 0:
+            parts.append(("fg:ansired bold", " LOCKED (E-STOP) "))
+        else:
+            parts.append(("", "                 "))
+
+    parts.append(("", " "))
+    return FormattedText(parts)
 
 
 def interactive(bot: FarmBot) -> None:
