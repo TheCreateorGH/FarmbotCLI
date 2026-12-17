@@ -97,7 +97,7 @@ def toolbar_text(bot: FarmBot) -> FormattedText:
 
 
 def interactive(bot: FarmBot) -> None:
-    words = sorted(set(COMMANDS) | set(ALIASES) | {"exit", "x", "y", "z"})
+    words = sorted(set(cmd.name for cmd in COMMANDS) | set(ALIASES) | {"exit", "x", "y", "z"})
     session = PromptSession(
         history=FileHistory(str(HISTORY_FILE)),  # arrow up/down remembers old commands
         completer=WordCompleter(words, ignore_case=True),  # Tab completes command names

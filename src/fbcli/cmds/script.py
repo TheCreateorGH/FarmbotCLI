@@ -5,7 +5,7 @@ from rich.markup import escape
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE
+from fbcli.globals import CONSOLE, FBCliCommand
 from fbcli.helper.util import parse_numbers
 from fbcli.utils import execute
 
@@ -48,3 +48,31 @@ def cmd_clear(bot: FarmBot, args: list[str]) -> None:
     CONSOLE.print(
         f"[dim]FarmBot {escape(str(bot.device))} - type 'help' for commands[/dim]"
     )
+
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_wait,
+        name="wait",
+        usage="wait <seconds>",
+        description="Wait for a specified number of seconds",
+        group="Script",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_batch,
+        name="batch",
+        usage="batch <file>",
+        description="Run commands from a text file",
+        group="Script",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_clear,
+        name="clear",
+        usage="clear",
+        description="Clear the terminal screen",
+        group="Script",
+        needsConnection=False,
+    ),
+]

@@ -1,0 +1,3 @@
+# v1.2.0
+- New Command Registration System
+- New `pre-commit` format and import validator

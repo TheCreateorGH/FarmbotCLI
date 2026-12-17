@@ -2,7 +2,7 @@ from rich.prompt import Confirm
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE
+from fbcli.globals import CONSOLE, FBCliCommand
 from fbcli.helper.cs_node import node
 from fbcli.helper.util import run_rpc
 
@@ -57,3 +57,54 @@ def cmd_shutdown(bot: FarmBot, args: list[str]) -> None:
         except FarmBotError:
             pass
         CONSOLE.print("[yellow]Shutdown requested.[/yellow]")
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_lock,
+        name="lock",
+        usage="lock",
+        description="Emergency stop (locks the bot)",
+        group="System",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_unlock,
+        name="unlock",
+        usage="unlock",
+        description="Unlock the bot after an emergency stop",
+        group="System",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_sync,
+        name="sync",
+        usage="sync",
+        description="Request a sync with the web app",
+        group="System",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_update,
+        name="update",
+        usage="update",
+        description="Request a check for FarmBot OS updates",
+        group="System",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_reboot,
+        name="reboot",
+        usage="reboot",
+        description="Reboot FarmBot OS",
+        group="System",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_shutdown,
+        name="shutdown",
+        usage="shutdown",
+        description="Shut FarmBot down (requires power-cycle to turn it on again)",
+        group="System",
+        needsConnection=True,
+    ),
+]

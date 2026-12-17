@@ -6,7 +6,7 @@ from rich.table import Table
 from fbcli.cmds.pins_helpers import h_refresh_and_show, h_switch
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE, WATER_PIN
+from fbcli.globals import CONSOLE, WATER_PIN, FBCliCommand
 from fbcli.helper.cs_node import node
 from fbcli.helper.pins import named_pins, pin_label, read_pin_value, resolve_pin
 from fbcli.helper.util import run_rpc
@@ -135,3 +135,70 @@ def cmd_water(bot: FarmBot, args: list[str]) -> None:
         finally:
             valve(0)  # always close the valve, even on Ctrl+C
         CONSOLE.print("[green]Watering finished, valve closed.[/green]")
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_pins,
+        name="pins",
+        usage="pins",
+        description="Show all pins the bot knows about",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_peripherals,
+        name="peripherals",
+        usage="peripherals",
+        description="Show all peripherals the bot knows about",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_sensors,
+        name="sensors",
+        usage="sensors",
+        description="Show all sensors the bot knows about",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_pin,
+        name="pin",
+        usage="pin write <n|name> <value> [analog] | pin read <n|name> | pin toggle <n|name>",
+        description="Read/write/toggle a pin by number or name",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_on,
+        name="on",
+        usage="on <peripheral name | pin>",
+        description="Turn a peripheral/pin on",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_off,
+        name="off",
+        usage="off <peripheral name | pin>",
+        description="Turn a peripheral/pin off",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_toggle,
+        name="toggle",
+        usage="toggle <peripheral name | pin>",
+        description="Toggle a peripheral/pin",
+        group="Pins",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_water,
+        name="water",
+        usage="water on | water off | water <seconds>",
+        description="Turn the water valve on/off or for a number of seconds",
+        group="Pins",
+        needsConnection=True,
+    ),
+]

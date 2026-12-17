@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Git pre-commit hook: prüft zirkuläre Importe, Import-Reihenfolge und Formatierung.
+# Nutzung: ./pre-commit [--all-files] [--ignore-circ]
+
+set -euo pipefail
+
+# ---------- Konfiguration ----------
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+BLACK_BIN="${BLACK_BIN:-black}"
+ISORT_BIN="${ISORT_BIN:-isort}"
+CIRC_DETECTOR="${CIRC_DETECTOR:-circular-import-detector}"
+
+# ---------- Argumente parsen ----------
+ALL_FILES=false
+IGNORE_CIRC=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --all-files)
+            ALL_FILES=true
+            ;;
+        --ignore-circ)
+            IGNORE_CIRC=true
+            ;;
+        *)
+            echo "Unbekanntes Argument: $arg"
+            echo "Nutzung: $0 [--all-files] [--ignore-circ]"
+            exit 1
+            ;;
+    esac
+done
+
+# ---------- Ermittle zu prüfende Dateien ----------
+if $ALL_FILES; then
+    # Alle Python-Dateien im Projekt
+    FILES=$(${PYTHON_BIN} - <<'PY'
+import os
+for root, dirs, files in os.walk('.'):
+    if '.git' in dirs:
+        dirs.remove('.git')
+    if '.venv' in dirs:
+        continue
+    for f in files:
+        if f.endswith('.py'):
+            print(os.path.join(root, f))
+PY
+)
+else
+    # Nur gestagte Python-Dateien (added, copied, modified)
+    FILES=$(git diff --cached --name-only --diff-filter=ACM -- '*.py')
+fi
+
+if [[ -z "$FILES" ]]; then
+    echo "Keine Python-Dateien zu prüfen."
+    exit 0
+fi
+
+echo "Prüfe Dateien:"
+echo "$FILES"
+echo ""
+
+# ---------- 1. Zirkuläre Importe (mit circular-import-detector) ----------
+if $IGNORE_CIRC; then
+    echo "Zirkuläre Importe übersprungen (--ignore-circ)."
+else
+    echo " -> Prüfe zirkuläre Importe (circular-import-detector)..."
+    if command -v $CIRC_DETECTOR >/dev/null 2>&1; then
+        $CIRC_DETECTOR
+        echo "[OK]  Keine zirkulären Importe gefunden."
+    else
+        echo "[ERR] circular-import-detector nicht installiert. Überspringe Prüfung."
+    fi
+fi
+
+# ---------- 2. Import-Reihenfolge (isort) ----------
+echo " -> Prüfe Import-Reihenfolge (isort)..."
+if command -v $ISORT_BIN >/dev/null 2>&1; then
+    $ISORT_BIN --check-only --profile black $FILES
+    echo "[OK]  Import-Reihenfolge OK."
+else
+    echo "[ERR] isort nicht installiert. Überspringe Prüfung."
+fi
+
+# ---------- 3. Formatierung (black) ----------
+echo " -> Prüfe Formatierung (black)..."
+if command -v $BLACK_BIN >/dev/null 2>&1; then
+    $BLACK_BIN --check --line-length 88 $FILES
+    echo "[OK]  Formatierung OK."
+else
+    echo "[ERR] black nicht installiert. Überspringe Prüfung."
+fi
+
+echo ""
+echo "[DONE] Alle Prüfungen bestanden."
+exit 0

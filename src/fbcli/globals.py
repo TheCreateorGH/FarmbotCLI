@@ -5,6 +5,7 @@ Configuration for the App
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+import types
 
 from rich.console import Console
 
@@ -36,8 +37,9 @@ CONSOLE = Console()
 
 @dataclass
 class FBCliCommand:
-    func: function
+    func: types.FunctionType
     name: str
     usage: str
     description: str
     group: str
+    needsConnection: bool

@@ -3,7 +3,7 @@ from rich.table import Table
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE
+from fbcli.globals import CONSOLE, FBCliCommand
 from fbcli.helper.cs_node import node
 from fbcli.helper.util import run_rpc
 
@@ -79,3 +79,46 @@ def cmd_reload(bot: FarmBot, args: list[str]) -> None:
     CONSOLE.print(
         "[green]Cached peripherals/sensors cleared; they will be reloaded on next use.[/green]"
     )
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_sequences,
+        name="sequences",
+        usage="sequences",
+        description="List all sequences",
+        group="Data",
+        needsConnection=True
+    ),
+    FBCliCommand(
+        func=cmd_run,
+        name="run",
+        usage="run <sequence id | 'sequence name'>",
+        description="Run a sequence by ID or name",
+        group="Data",
+        needsConnection=True
+    ),
+    FBCliCommand(
+        func=cmd_points,
+        name="points",
+        usage="points [all|plants|points|slots]",
+        description="List points (plants, generic points, or tool slots)",
+        group="Data",
+        needsConnection=True
+    ),
+    FBCliCommand(
+        func=cmd_tools,
+        name="tools",
+        usage="tools",
+        description="List all tools",
+        group="Data",
+        needsConnection=True
+    ),
+    FBCliCommand(
+        func=cmd_reload,
+        name="reload",
+        usage="reload",
+        description="Clear cached peripherals/sensors",
+        group="Data",
+        needsConnection=True
+    ),
+]

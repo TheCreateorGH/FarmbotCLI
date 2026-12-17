@@ -7,7 +7,7 @@ from rich.table import Table
 from fbcli.cmds.info_helpers import h_position_panel
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE, DEFAULT_SPEED, LIMITS, SAFE_Z
+from fbcli.globals import CONSOLE, DEFAULT_SPEED, LIMITS, SAFE_Z, FBCliCommand
 from fbcli.helper.formatter import fmt_duration, fmt_position, fmt_time
 from fbcli.helper.ping import bot_ping
 
@@ -314,3 +314,78 @@ def cmd_photos(bot: FarmBot, args: list[str]) -> None:
             escape(str(img.get("attachment_url", ""))),
         )
     CONSOLE.print(table)
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_status,
+        name="status",
+        usage="status",
+        description="Show FarmBot status information",
+        group="Info",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_connstatus,
+        name="connstatus",
+        usage="connstatus",
+        description="Show connectivity overview (like the web app)",
+        group="Info",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_pos,
+        name="pos",
+        usage="pos",
+        description="Show current position",
+        group="Info",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_watch,
+        name="watch",
+        usage="watch",
+        description="Watch position in real time (Ctrl-C to stop)",
+        group="Info",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_device,
+        name="device",
+        usage="device",
+        description="Show device info from the web app",
+        group="Info",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_limits,
+        name="limits",
+        usage="limits",
+        description="Show soft limits and safe travel Z",
+        group="Info",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_logs,
+        name="logs",
+        usage="logs on|off|<count>",
+        description="Show live logs or last <count> logs",
+        group="Info",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_logsdump,
+        name="logsdump",
+        usage="logsdump",
+        description="Dump all logs (for debugging)",
+        group="Info",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_photos,
+        name="photos",
+        usage="photos [<count>]",
+        description="Show last <count> photos (default 5)",
+        group="Info",
+        needsConnection=True,
+    ),
+]

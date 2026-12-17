@@ -12,7 +12,7 @@ from rich.prompt import Confirm
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE, DEFAULT_SPEED, MAX_GRID_POINTS, SAFE_Z
+from fbcli.globals import CONSOLE, DEFAULT_SPEED, MAX_GRID_POINTS, SAFE_Z, FBCliCommand
 from fbcli.helper.cs_node import node
 from fbcli.helper.formatter import fmt_position
 from fbcli.helper.places import load_places
@@ -157,3 +157,70 @@ def cmd_grid(bot: FarmBot, args: list[str]) -> None:
                 bot.rpc([node("take_photo")], timeout=120)
             progress.advance(task)
     CONSOLE.print("[green]Grid finished.[/green]")
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_move,
+        name="move",
+        usage="move <x> <y> <z> [speed%]",
+        description="Move to an absolute position",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_rel,
+        name="rel",
+        usage="rel <dx> <dy> <dz> [speed%]",
+        description="Move relative to the current position",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_jog,
+        name="jog",
+        usage="jog <x|y|z> <distance> [speed%]",
+        description="Shortcut for single-axis relative moves",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_lift,
+        name="lift",
+        usage="lift",
+        description="Raise Z to the safe travel height without changing X/Y",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_home,
+        name="home",
+        usage="home [x|y|z|all]",
+        description="Home the bot (move to the endstops)",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_findhome,
+        name="findhome",
+        usage="findhome [x|y|z|all]",
+        description="Find home (move to the endstops and set position to 0)",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_goto,
+        name="goto",
+        usage="goto <point id>",
+        description="Travel to a point by ID (IDs from the 'points' command)",
+        group="Movement",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_grid,
+        name="grid",
+        usage="grid <x0> <y0> <x1> <y1> <step> [z] [photo]",
+        description="Visit every point of a rectangular grid in a snake pattern, optionally taking photos",
+        group="Movement",
+        needsConnection=True,
+    ),
+]

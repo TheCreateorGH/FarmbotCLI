@@ -3,7 +3,7 @@ from rich.table import Table
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import CONSOLE, DEFAULT_SPEED
+from fbcli.globals import CONSOLE, DEFAULT_SPEED, FBCliCommand
 from fbcli.helper.places import load_places, save_places
 from fbcli.helper.travel import move_to, travel_to
 from fbcli.helper.util import known_position
@@ -59,3 +59,38 @@ def cmd_forget(bot: FarmBot, args: list[str]) -> None:
     del places[name]
     save_places(places)
     CONSOLE.print(f"[green]Forgot '{escape(name)}'.[/green]")
+
+CMDS = [
+    FBCliCommand(
+        func=cmd_save,
+        name="save",
+        usage="save <name>",
+        description="Save the current position as a named place",
+        group="Places",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_go,
+        name="go",
+        usage="go <name> [direct]",
+        description="Go to a saved place by name",
+        group="Places",
+        needsConnection=True,
+    ),
+    FBCliCommand(
+        func=cmd_places,
+        name="places",
+        usage="places",
+        description="List all saved places",
+        group="Places",
+        needsConnection=False,
+    ),
+    FBCliCommand(
+        func=cmd_forget,
+        name="forget",
+        usage="forget <name>",
+        description="Forget a saved place by name",
+        group="Places",
+        needsConnection=False,
+    ),
+]

@@ -25,10 +25,10 @@ def execute(bot: FarmBot, line: str) -> bool:
     name = ALIASES.get(name, name)
     if name == "plants":
         name, args = "points", ["plants"]
-    entry = COMMANDS.get(name)
+    entry = next((c for c in COMMANDS if c.name == name), None)
     if not entry:
         raise FarmBotError(f"Unknown command '{name}'. Type 'help'.")
-    entry[0](bot, args)
+    entry.func(bot, args)
     return True
 
 
