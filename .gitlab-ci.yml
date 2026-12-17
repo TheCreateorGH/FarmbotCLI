@@ -40,6 +40,11 @@ prepare_and_release:
   before_script:
     - apk add --no-cache git bash python3 ca-certificates
     - |
+      if [ -n "${GITLAB_CA_CERT:-}" ]; then
+        echo "$GITLAB_CA_CERT" > /usr/local/share/ca-certificates/gitlab-ca.crt
+        update-ca-certificates
+      fi
+    - |
       if ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
         git -c http.sslVerify=false fetch origin main --depth=2
       fi
