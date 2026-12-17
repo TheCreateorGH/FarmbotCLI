@@ -37,6 +37,7 @@ def cmd_batch(bot: FarmBot, args: list[str]) -> None:
             raise FarmBotError(f"Batch stopped at line {number}: {exc}") from exc
     CONSOLE.print("[green]Batch finished.[/green]")
 
+
 def cmd_clear(bot: FarmBot, args: list[str]) -> None:
     """Clear the terminal screen (the connection and all state stay untouched)."""
     CONSOLE.clear()
@@ -44,4 +45,6 @@ def cmd_clear(bot: FarmBot, args: list[str]) -> None:
     if CONSOLE.is_terminal:
         CONSOLE.file.write("\033[3J")
         CONSOLE.file.flush()
-    CONSOLE.print(f"[dim]FarmBot {escape(str(bot.device))} - type 'help' for commands[/dim]")
+    CONSOLE.print(
+        f"[dim]FarmBot {escape(str(bot.device))} - type 'help' for commands[/dim]"
+    )

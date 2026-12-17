@@ -7,19 +7,18 @@ import shlex
 import sys
 from getpass import getpass
 
+from dotenv import load_dotenv
 from rich.markup import escape
 from rich.panel import Panel
 
+from fbcli.errors import FarmBotError
+from fbcli.farmbot import FarmBot
+from fbcli.globals import CONSOLE, DEFAULT_SERVER
+from fbcli.helper.formatter import fmt_position
 from fbcli.interactive_shell import interactive
 from fbcli.utils import run_command
-from fbcli.globals import DEFAULT_SERVER, CONSOLE
-from fbcli.farmbot import FarmBot
-from fbcli.errors import FarmBotError
-from fbcli.helper.formatter import fmt_position
 
-from dotenv import load_dotenv
 load_dotenv()
-
 
 
 def main() -> int:
@@ -36,10 +35,14 @@ def main() -> int:
         CONSOLE.print(f"[red]{escape(str(exc))}[/red]")
         return 1
 
-    CONSOLE.print(Panel.fit(
-        f"Connected to [bold]{escape(str(bot.device))}[/bold]\n"
-        f"Position: {fmt_position(bot.position)}\nType [bold]help[/bold] for commands, Tab completes.",
-        title="FarmBot CLI", border_style="green"))
+    CONSOLE.print(
+        Panel.fit(
+            f"Connected to [bold]{escape(str(bot.device))}[/bold]\n"
+            f"Position: {fmt_position(bot.position)}\nType [bold]help[/bold] for commands, Tab completes.",
+            title="FarmBot CLI",
+            border_style="green",
+        )
+    )
 
     try:
         if len(sys.argv) > 1:

@@ -2,34 +2,32 @@
 FarmBot connection (REST for data, MQTT for commands and live state)
 """
 
-import os
 import json
+import os
+import threading
 import time
 import uuid
-import threading
 from typing import Literal
 from urllib.parse import unquote, urlparse
 
-
-import requests
 import paho.mqtt.client as mqtt
+import requests
 from rich.markup import escape
 
-from .globals import RPC_PRIORITY, CONSOLE
-from .errors import FarmBotError
-
+from fbcli.errors import FarmBotError
+from fbcli.globals import CONSOLE, RPC_PRIORITY
 
 
 class FarmBot:
     def __init__(self, server: str) -> None:
         self.server = server.rstrip("/")
-        self.token: str | None = None       # encoded JWT
-        self.device: str | None = None      # e.g. "device_1234"
+        self.token: str | None = None  # encoded JWT
+        self.device: str | None = None  # e.g. "device_1234"
         self.mqtt_host: str | None = None
-        self.mqtt_ws: str | None = None     # wss://host:443/ws/mqtt
-        self.state: dict = {}               # last full status message
-        self.show_logs = True               # print device logs as they arrive
-        self.cache: dict[str, list] = {}    # REST lists that rarely change
+        self.mqtt_ws: str | None = None  # wss://host:443/ws/mqtt
+        self.state: dict = {}  # last full status message
+        self.show_logs = True  # print device logs as they arrive
+        self.cache: dict[str, list] = {}  # REST lists that rarely change
 
         self._client: mqtt.Client | None = None
         self._connected = threading.Event()
@@ -80,13 +78,21 @@ class FarmBot:
 
     def connect(self) -> None:
         """Try MQTT over TCP (8883) first, then WebSockets over 443 (proxy/firewall friendly)."""
-        attempts: list[tuple[Literal["tcp", "websockets", "unix"], str | None, int, str | None]] = [("tcp", self.mqtt_host, 8883, None)]
+        attempts: list[
+            tuple[Literal["tcp", "websockets", "unix"], str | None, int, str | None]
+        ] = [("tcp", self.mqtt_host, 8883, None)]
         if self.mqtt_ws:
             url = urlparse(self.mqtt_ws)
-            attempts.append(("websockets", url.hostname, url.port or 443, url.path or "/ws/mqtt"))
+            attempts.append(
+                ("websockets", url.hostname, url.port or 443, url.path or "/ws/mqtt")
+            )
 
-        proxy = (os.environ.get("FARMBOT_PROXY") or os.environ.get("HTTPS_PROXY")
-                 or os.environ.get("https_proxy") or os.environ.get("ALL_PROXY"))
+        proxy = (
+            os.environ.get("FARMBOT_PROXY")
+            or os.environ.get("HTTPS_PROXY")
+            or os.environ.get("https_proxy")
+            or os.environ.get("ALL_PROXY")
+        )
         if proxy and "://" not in proxy:
             proxy = "http://" + proxy
         errors: list[str] = []
@@ -94,7 +100,7 @@ class FarmBot:
         for transport, host, port, path in attempts:
             label = f"{transport}://{host}:{port}" + (" via proxy" if proxy else "")
             client = mqtt.Client(
-                mqtt.CallbackAPIVersion.VERSION2, # pyright: ignore[reportPrivateImportUsage]
+                mqtt.CallbackAPIVersion.VERSION2,  # pyright: ignore[reportPrivateImportUsage]
                 client_id=f"farmbot_cli_{uuid.uuid4().hex[:8]}",
                 transport=transport,
             )
@@ -103,9 +109,10 @@ class FarmBot:
             # if path is None:
             #     raise ValueError("'path' is set to None, which should not be!")
             if transport == "websockets":
-                client.ws_set_options(path=path) # type: ignore
+                client.ws_set_options(path=path)  # type: ignore
             if proxy:
                 import socks  # provided by the "pysocks" package
+
                 p = urlparse(proxy)
                 kind = socks.SOCKS5 if p.scheme.startswith("socks5") else socks.HTTP
                 client.proxy_set(
@@ -171,7 +178,7 @@ class FarmBot:
         """Runs in the MQTT thread - keep it fast and never block here."""
         try:
             data = json.loads(msg.payload)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return
         channel = msg.topic.rsplit("/", 1)[-1]
 
@@ -180,11 +187,15 @@ class FarmBot:
         elif channel == "logs":
             kind = data.get("type", "info")
             if self.show_logs and kind != "debug":
-                style = {"error": "red", "warn": "yellow", "success": "green"}.get(kind, "cyan")
+                style = {"error": "red", "warn": "yellow", "success": "green"}.get(
+                    kind, "cyan"
+                )
                 text = escape(str(data.get("message", "")))
                 # console.print always ends with a newline. While the prompt is
                 # active, patch_stdout puts this line above the input field.
-                CONSOLE.print(f"[dim]bot ->[/dim] [{style}]{text}[/{style}]", highlight=False)
+                CONSOLE.print(
+                    f"[dim]bot ->[/dim] [{style}]{text}[/{style}]", highlight=False
+                )
         elif channel == "from_device":
             if data.get("kind") in ("rpc_ok", "rpc_error"):
                 label = data.get("args", {}).get("label")
@@ -207,12 +218,16 @@ class FarmBot:
         }
 
         if self._client is None:
-            raise FarmBotError("Somehow '_client' does not have a value, which should not be")
+            raise FarmBotError(
+                "Somehow '_client' does not have a value, which should not be"
+            )
 
         self._client.publish(self._topic("from_clients"), json.dumps(payload))
 
         try:
-            if not waiter["event"].wait(timeout): # pyright: ignore[reportOptionalMemberAccess]
+            if not waiter["event"].wait(  # pyright: ignore[reportOptionalMemberAccess]
+                timeout
+            ):
                 raise FarmBotError("Timed out waiting for the bot to answer.")
         finally:
             self._waiters.pop(label, None)

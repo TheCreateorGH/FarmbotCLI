@@ -7,7 +7,7 @@ from fbcli.globals import PLACES_FILE
 def load_places() -> dict:
     try:
         return json.loads(PLACES_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
 
 

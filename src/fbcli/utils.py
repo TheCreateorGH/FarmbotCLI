@@ -1,6 +1,6 @@
 import shlex
 
-from rich.markup import escape 
+from rich.markup import escape
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
@@ -10,7 +10,7 @@ from fbcli.globals import CONSOLE
 def execute(bot: FarmBot, line: str) -> bool:
     """Run one command line. Raises FarmBotError; returns False when the shell should exit."""
     from fbcli.cmds.DEFENITIONS import ALIASES, COMMANDS
-    
+
     try:
         tokens = shlex.split(line)
     except ValueError as exc:
@@ -20,7 +20,7 @@ def execute(bot: FarmBot, line: str) -> bool:
     name, args = tokens[0].lower(), tokens[1:]
     if name in ("exit", "quit", "q"):
         return False
-    if name in ("x", "y", "z"):          # 'x 100' == 'jog x 100'
+    if name in ("x", "y", "z"):  # 'x 100' == 'jog x 100'
         name, args = "jog", [name] + args
     name = ALIASES.get(name, name)
     if name == "plants":
@@ -40,6 +40,7 @@ def run_command(bot: FarmBot, line: str) -> bool:
         # escape(): usage texts contain brackets like [speed%] which Rich would treat as markup
         CONSOLE.print(f"[red]{escape(str(exc))}[/red]")
     except KeyboardInterrupt:
-        CONSOLE.print("[yellow]Interrupted. The bot may still be moving - use 'lock' to stop it.[/yellow]")
+        CONSOLE.print(
+            "[yellow]Interrupted. The bot may still be moving - use 'lock' to stop it.[/yellow]"
+        )
     return True
-

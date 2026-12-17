@@ -3,29 +3,38 @@ import time
 from rich.markup import escape
 from rich.table import Table
 
+from fbcli.cmds.pins_helpers import h_refresh_and_show, h_switch
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
 from fbcli.globals import CONSOLE, WATER_PIN
 from fbcli.helper.cs_node import node
 from fbcli.helper.pins import named_pins, pin_label, read_pin_value, resolve_pin
 from fbcli.helper.util import run_rpc
-from fbcli.cmds.pins_helpers import h_refresh_and_show, h_switch
 
 
 def cmd_pins(bot: FarmBot, args: list[str]) -> None:
     """All pins the bot knows about, with names from peripherals/sensors if available."""
     named = named_pins(bot)
     pins = sorted({int(p) for p in bot.pins} | set(named))
-    table = Table(title="Pins (values are what the bot last reported)", border_style="green")
+    table = Table(
+        title="Pins (values are what the bot last reported)", border_style="green"
+    )
     for col in ("Pin", "Name", "Kind", "Mode", "Value"):
         table.add_column(col, justify="right" if col in ("Pin", "Value") else "left")
     for pin in pins:
         state = bot.pins.get(str(pin), {})
         mode = {0: "digital", 1: "analog"}.get(state.get("mode"), "?")
-        table.add_row(str(pin), escape(named.get(pin, {}).get("label", "")), named.get(pin, {}).get("kind", ""),
-                      mode, str(state.get("value", "?")))
+        table.add_row(
+            str(pin),
+            escape(named.get(pin, {}).get("label", "")),
+            named.get(pin, {}).get("kind", ""),
+            mode,
+            str(state.get("value", "?")),
+        )
     CONSOLE.print(table)
-    CONSOLE.print("[dim]'?' = not read yet. Use 'peripherals', 'sensors' or 'pin read <n>' to refresh.[/dim]")
+    CONSOLE.print(
+        "[dim]'?' = not read yet. Use 'peripherals', 'sensors' or 'pin read <n>' to refresh.[/dim]"
+    )
 
 
 def cmd_peripherals(bot: FarmBot, args: list[str]) -> None:
@@ -37,7 +46,9 @@ def cmd_sensors(bot: FarmBot, args: list[str]) -> None:
 
 
 def cmd_pin(bot: FarmBot, args: list[str]) -> None:
-    usage = "pin write <n|name> <value> [analog] | pin read <n|name> | pin toggle <n|name>"
+    usage = (
+        "pin write <n|name> <value> [analog] | pin read <n|name> | pin toggle <n|name>"
+    )
     if len(args) < 2:
         raise FarmBotError(f"Usage: {usage}")
     action = args[0].lower()
@@ -51,15 +62,23 @@ def cmd_pin(bot: FarmBot, args: list[str]) -> None:
         except ValueError:
             raise FarmBotError(f"Value must be a number. Usage: {usage}") from None
         mode = 1 if len(args) > 3 and args[3].lower().startswith("a") else 0
-        run_rpc(bot, [node("write_pin", pin_number=pin, pin_value=value, pin_mode=mode)],
-                f"Writing pin {pin} = {value} ...", 30)
+        run_rpc(
+            bot,
+            [node("write_pin", pin_number=pin, pin_value=value, pin_mode=mode)],
+            f"Writing pin {pin} = {value} ...",
+            30,
+        )
         CONSOLE.print(f"[green]Pin {pin} set to {value}[/green]")
     elif action == "read":
         with CONSOLE.status(f"[bold green]Reading pin {pin} ...[/bold green]"):
             value = read_pin_value(bot, pin)
-        CONSOLE.print(f"Pin {pin} ({escape(pin_label(bot, pin))}) = [bold]{value if value is not None else '?'}[/bold]")
+        CONSOLE.print(
+            f"Pin {pin} ({escape(pin_label(bot, pin))}) = [bold]{value if value is not None else '?'}[/bold]"
+        )
     elif action == "toggle":
-        run_rpc(bot, [node("toggle_pin", pin_number=pin)], f"Toggling pin {pin} ...", 30)
+        run_rpc(
+            bot, [node("toggle_pin", pin_number=pin)], f"Toggling pin {pin} ...", 30
+        )
         CONSOLE.print(f"[green]Pin {pin} toggled[/green]")
     else:
         raise FarmBotError(f"Usage: {usage}")
@@ -77,7 +96,12 @@ def cmd_toggle(bot: FarmBot, args: list[str]) -> None:
     if not args:
         raise FarmBotError("Usage: toggle <peripheral name | pin>")
     pin = resolve_pin(bot, " ".join(args))
-    run_rpc(bot, [node("toggle_pin", pin_number=pin)], f"Toggling {pin_label(bot, pin)} ...", 30)
+    run_rpc(
+        bot,
+        [node("toggle_pin", pin_number=pin)],
+        f"Toggling {pin_label(bot, pin)} ...",
+        30,
+    )
     CONSOLE.print(f"[green]{escape(pin_label(bot, pin))} (pin {pin}) toggled[/green]")
 
 
@@ -88,7 +112,10 @@ def cmd_water(bot: FarmBot, args: list[str]) -> None:
     what = args[0].lower()
 
     def valve(state: int) -> None:
-        bot.rpc([node("write_pin", pin_number=WATER_PIN, pin_value=state, pin_mode=0)], timeout=30)
+        bot.rpc(
+            [node("write_pin", pin_number=WATER_PIN, pin_value=state, pin_mode=0)],
+            timeout=30,
+        )
 
     if what == "on":
         valve(1)

@@ -13,7 +13,9 @@ def cmd_lock(bot: FarmBot, args: list[str]) -> None:
         bot.rpc([node("emergency_lock")], timeout=10)
     except FarmBotError:
         pass
-    CONSOLE.print("[bold red]⛔ Emergency stop sent. Bot is LOCKED. Use 'unlock' to continue.[/bold red]")
+    CONSOLE.print(
+        "[bold red]⛔ Emergency stop sent. Bot is LOCKED. Use 'unlock' to continue.[/bold red]"
+    )
 
 
 def cmd_unlock(bot: FarmBot, args: list[str]) -> None:
@@ -27,7 +29,12 @@ def cmd_sync(bot: FarmBot, args: list[str]) -> None:
 
 
 def cmd_update(bot: FarmBot, args: list[str]) -> None:
-    run_rpc(bot, [node("check_updates", package="farmbot_os")], "Checking for FarmBot OS updates ...", 30)
+    run_rpc(
+        bot,
+        [node("check_updates", package="farmbot_os")],
+        "Checking for FarmBot OS updates ...",
+        30,
+    )
     CONSOLE.print("[green]Update check requested (the bot logs the result).[/green]")
 
 
@@ -41,7 +48,10 @@ def cmd_reboot(bot: FarmBot, args: list[str]) -> None:
 
 
 def cmd_shutdown(bot: FarmBot, args: list[str]) -> None:
-    if Confirm.ask("Shut FarmBot down? You will need to power-cycle it to turn it on again.", default=False):
+    if Confirm.ask(
+        "Shut FarmBot down? You will need to power-cycle it to turn it on again.",
+        default=False,
+    ):
         try:
             bot.rpc([node("power_off")], timeout=10)
         except FarmBotError:

@@ -11,10 +11,18 @@ def named_pins(bot: FarmBot) -> dict[int, dict]:
     try:
         for p in bot.cached("peripherals"):
             if isinstance(p.get("pin"), int):
-                out[p["pin"]] = {"label": p.get("label", ""), "kind": "peripheral", "mode": 0}
+                out[p["pin"]] = {
+                    "label": p.get("label", ""),
+                    "kind": "peripheral",
+                    "mode": 0,
+                }
         for s in bot.cached("sensors"):
             if isinstance(s.get("pin"), int):
-                out[s["pin"]] = {"label": s.get("label", ""), "kind": "sensor", "mode": s.get("mode", 0)}
+                out[s["pin"]] = {
+                    "label": s.get("label", ""),
+                    "kind": "sensor",
+                    "mode": s.get("mode", 0),
+                }
     except FarmBotError:
         pass  # names are a convenience only - raw pin numbers still work
     return out
@@ -32,8 +40,12 @@ def resolve_pin(bot: FarmBot, token: str) -> int:
     if len(hits) == 1:
         return hits[0]
     if not hits:
-        raise FarmBotError(f"No pin, peripheral or sensor called '{token}'. Try 'pins'.")
-    raise FarmBotError("Ambiguous name, matches: " + ", ".join(named[h]["label"] for h in hits))
+        raise FarmBotError(
+            f"No pin, peripheral or sensor called '{token}'. Try 'pins'."
+        )
+    raise FarmBotError(
+        "Ambiguous name, matches: " + ", ".join(named[h]["label"] for h in hits)
+    )
 
 
 def read_pin_value(bot: FarmBot, pin: int, mode: int = 0):

@@ -1,5 +1,5 @@
-from rich.table import Table
 from rich.markup import escape
+from rich.table import Table
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
@@ -16,7 +16,9 @@ def cmd_save(bot: FarmBot, args: list[str]) -> None:
     places = load_places()
     places[" ".join(args)] = {"x": x, "y": y, "z": z}
     save_places(places)
-    CONSOLE.print(f"[green]Saved '{escape(' '.join(args))}':[/green] X {x:.1f} Y {y:.1f} Z {z:.1f}")
+    CONSOLE.print(
+        f"[green]Saved '{escape(' '.join(args))}':[/green] X {x:.1f} Y {y:.1f} Z {z:.1f}"
+    )
 
 
 def cmd_go(bot: FarmBot, args: list[str]) -> None:
@@ -37,7 +39,9 @@ def cmd_go(bot: FarmBot, args: list[str]) -> None:
 def cmd_places(bot: FarmBot, args: list[str]) -> None:
     places = load_places()
     if not places:
-        CONSOLE.print("No saved places yet. Move the bot somewhere and use [bold]save <name>[/bold].")
+        CONSOLE.print(
+            "No saved places yet. Move the bot somewhere and use [bold]save <name>[/bold]."
+        )
         return
     table = Table(title="Saved places", border_style="green")
     for col in ("Name", "X", "Y", "Z"):

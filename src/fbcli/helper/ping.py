@@ -17,6 +17,7 @@ def bot_ping(bot: FarmBot, timeout: float = 5.5) -> float | None:
     def on_pong(client, userdata, msg):
         if msg.topic == want:
             done.set()
+
     filt = f"{bot._topic('pong')}/#"
     client.message_callback_add(filt, on_pong)
     client.subscribe(filt)

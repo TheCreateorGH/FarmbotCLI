@@ -3,7 +3,7 @@ from rich.prompt import Confirm
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
-from fbcli.globals import LIMITS, CONSOLE
+from fbcli.globals import CONSOLE, LIMITS
 
 
 def parse_numbers(args: list[str], low: int, high: int, usage: str) -> list[float]:
@@ -37,11 +37,16 @@ def check_limits(x: float, y: float, z: float) -> bool:
     ]
     if not problems:
         return True
-    CONSOLE.print("[yellow]Target is outside the configured limits:[/yellow] " + ", ".join(problems))
+    CONSOLE.print(
+        "[yellow]Target is outside the configured limits:[/yellow] "
+        + ", ".join(problems)
+    )
     return Confirm.ask("Move anyway?", default=False)
 
 
-def run_rpc(bot: FarmBot, body: list[dict], message: str, timeout: float = 180.0) -> None:
+def run_rpc(
+    bot: FarmBot, body: list[dict], message: str, timeout: float = 180.0
+) -> None:
     """RPC with a spinner while the bot works."""
     with CONSOLE.status(f"[bold green]{escape(message)}[/bold green]"):
         bot.rpc(body, timeout=timeout)

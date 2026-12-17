@@ -9,6 +9,7 @@ def fmt_position(pos: dict) -> str:
     def f(axis: str) -> str:
         v = pos.get(axis)
         return f"{v:.1f}" if isinstance(v, (int, float)) else "?"
+
     return f"X {f('x')}   Y {f('y')}   Z {f('z')}"
 
 

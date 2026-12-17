@@ -1,8 +1,14 @@
 import time
 
-from rich.prompt import Confirm
 from rich.markup import escape
-from rich.progress import Progress, TextColumn, BarColumn, TaskProgressColumn, TimeElapsedColumn
+from rich.progress import (
+    BarColumn,
+    Progress,
+    TaskProgressColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
+from rich.prompt import Confirm
 
 from fbcli.errors import FarmBotError
 from fbcli.farmbot import FarmBot
@@ -11,7 +17,13 @@ from fbcli.helper.cs_node import node
 from fbcli.helper.formatter import fmt_position
 from fbcli.helper.places import load_places
 from fbcli.helper.travel import move_body, move_to, travel_to
-from fbcli.helper.util import check_limits, clamp_speed, known_position, parse_numbers, run_rpc
+from fbcli.helper.util import (
+    check_limits,
+    clamp_speed,
+    known_position,
+    parse_numbers,
+    run_rpc,
+)
 
 
 def cmd_move(bot: FarmBot, args: list[str]) -> None:
@@ -28,7 +40,11 @@ def cmd_rel(bot: FarmBot, args: list[str]) -> None:
         if not check_limits(pos["x"] + dx, pos["y"] + dy, pos["z"] + dz):
             CONSOLE.print("[red]Move cancelled.[/red]")
             return
-    run_rpc(bot, [node("move_relative", x=dx, y=dy, z=dz, speed=clamp_speed(speed))], "Moving relative ...")
+    run_rpc(
+        bot,
+        [node("move_relative", x=dx, y=dy, z=dz, speed=clamp_speed(speed))],
+        "Moving relative ...",
+    )
     time.sleep(0.3)
     CONSOLE.print(f"[green]Now at:[/green] {fmt_position(bot.position)}")
 
@@ -42,7 +58,11 @@ def cmd_jog(bot: FarmBot, args: list[str]) -> None:
     vals = parse_numbers(args[1:], 1, 2, usage)
     delta = {"x": 0.0, "y": 0.0, "z": 0.0}
     delta[axis] = vals[0]
-    cmd_rel(bot, [str(delta["x"]), str(delta["y"]), str(delta["z"])] + ([str(vals[1])] if len(vals) == 2 else []))
+    cmd_rel(
+        bot,
+        [str(delta["x"]), str(delta["y"]), str(delta["z"])]
+        + ([str(vals[1])] if len(vals) == 2 else []),
+    )
 
 
 def cmd_lift(bot: FarmBot, args: list[str]) -> None:
@@ -63,7 +83,12 @@ def cmd_findhome(bot: FarmBot, args: list[str]) -> None:
     axis = args[0].lower() if args else "all"
     if axis not in ("x", "y", "z", "all"):
         raise FarmBotError("Usage: findhome [x|y|z|all]")
-    run_rpc(bot, [node("find_home", axis=axis, speed=DEFAULT_SPEED)], f"Finding home ({axis}) ...", 300)
+    run_rpc(
+        bot,
+        [node("find_home", axis=axis, speed=DEFAULT_SPEED)],
+        f"Finding home ({axis}) ...",
+        300,
+    )
     CONSOLE.print(f"[green]Home found:[/green] {fmt_position(bot.position)}")
 
 
@@ -73,9 +98,13 @@ def cmd_goto(bot: FarmBot, args: list[str]) -> None:
     point = next((p for p in bot.api_get("points") if str(p["id"]) == args[0]), None)
     if not point:
         if args[0] in load_places():
-            raise FarmBotError(f"Point {args[0]} not found, but there exists a place, called '{args[0]}'. Use the go <name> [direct] command to travel to that place.")
+            raise FarmBotError(
+                f"Point {args[0]} not found, but there exists a place, called '{args[0]}'. Use the go <name> [direct] command to travel to that place."
+            )
         raise FarmBotError(f"Point {args[0]} not found.")
-    CONSOLE.print(f"Going to [bold]{escape(str(point.get('name', point['id'])))}[/bold] at safe Z {SAFE_Z:g}")
+    CONSOLE.print(
+        f"Going to [bold]{escape(str(point.get('name', point['id'])))}[/bold] at safe Z {SAFE_Z:g}"
+    )
     travel_to(bot, point["x"], point["y"], SAFE_Z)
 
 
@@ -95,17 +124,30 @@ def cmd_grid(bot: FarmBot, args: list[str]) -> None:
 
     xs, ys = frange(min(x0, x1), max(x0, x1)), frange(min(y0, y1), max(y0, y1))
     # Snake pattern: every second row runs backwards, so the bot never jumps back.
-    points = [(x, y) for j, y in enumerate(ys) for x in (xs if j % 2 == 0 else reversed(xs))]
+    points = [
+        (x, y) for j, y in enumerate(ys) for x in (xs if j % 2 == 0 else reversed(xs))
+    ]
     if len(points) > MAX_GRID_POINTS:
-        raise FarmBotError(f"{len(points)} points is more than the safety cap ({MAX_GRID_POINTS}).")
+        raise FarmBotError(
+            f"{len(points)} points is more than the safety cap ({MAX_GRID_POINTS})."
+        )
     if not (check_limits(xs[0], ys[0], z) and check_limits(xs[-1], ys[-1], z)):
         CONSOLE.print("[red]Grid cancelled.[/red]")
         return
-    if not Confirm.ask(f"Visit {len(points)} points{' and take a photo at each' if photo else ''}?", default=False):
+    if not Confirm.ask(
+        f"Visit {len(points)} points{' and take a photo at each' if photo else ''}?",
+        default=False,
+    ):
         return
 
-    progress = Progress(TextColumn("[bold green]Grid[/bold green]"), BarColumn(), TaskProgressColumn(),
-                        TextColumn("{task.fields[where]}"), TimeElapsedColumn(), console=CONSOLE)
+    progress = Progress(
+        TextColumn("[bold green]Grid[/bold green]"),
+        BarColumn(),
+        TaskProgressColumn(),
+        TextColumn("{task.fields[where]}"),
+        TimeElapsedColumn(),
+        console=CONSOLE,
+    )
     with progress:
         task = progress.add_task("grid", total=len(points), where="")
         for x, y in points:
