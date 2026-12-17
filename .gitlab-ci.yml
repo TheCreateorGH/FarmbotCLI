@@ -8,7 +8,7 @@ variables:
 
 build_executable:
   stage: build
-  image: ghcr.io/astral-sh/uv:latest-python3.12-bookworm-slim
+  image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
   cache:
     key:
       files:
