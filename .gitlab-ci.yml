@@ -19,6 +19,7 @@ build_executable:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
+    - apt-get update && apt-get install -y --no-install-recommends binutils && rm -rf /var/lib/apt/lists/*
     - uv sync --locked --no-dev
     - uv run --with pyinstaller pyinstaller --onefile --paths src --name fbcli src/fbcli/__init__.py
     - mv dist/fbcli "dist/fbcli-${CI_COMMIT_SHORT_SHA}"
