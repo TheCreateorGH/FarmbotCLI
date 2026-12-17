@@ -38,8 +38,11 @@ prepare_and_release:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   before_script:
-    - apk add --no-cache git bash python3
-    - git fetch origin main --depth=2
+    - apk add --no-cache git bash python3 ca-certificates
+    - |
+      if ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+        git -c http.sslVerify=false fetch origin main --depth=2
+      fi
   script:
     - |
       set -euo pipefail
