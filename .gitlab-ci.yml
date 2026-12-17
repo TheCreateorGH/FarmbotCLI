@@ -37,16 +37,26 @@ prepare_and_release:
       artifacts: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - pyproject.toml
   before_script:
-    - apk add --no-cache git bash python3 ca-certificates
+    - apk add --no-cache git bash python3 ca-certificates openssh-client
     - |
       if [ -n "${GITLAB_CA_CERT:-}" ]; then
         echo "$GITLAB_CA_CERT" > /usr/local/share/ca-certificates/gitlab-ca.crt
         update-ca-certificates
       fi
     - |
+      if [ -n "${GIT_SSH_PRIV_KEY:-}" ]; then
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        cp "$GIT_SSH_PRIV_KEY" ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+        export GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new"
+      fi
+    - git remote set-url origin "git@gitlab.genua.de:alschwarz/fbcli.git"
+    - |
       if ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-        git -c http.sslVerify=false fetch origin main --depth=2
+        git fetch origin main --depth=2
       fi
   script:
     - |
